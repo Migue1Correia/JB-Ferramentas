@@ -225,6 +225,7 @@ def detalhe_produto(id):
 
     return render_template('detalhes.html', ferramenta=ferramenta_selecionada)
 
+
 # === 5. PROCESSAMENTO DE LOGIN ===
 @app.route("/login", methods=["GET", "POST"])
 def login():
@@ -550,6 +551,7 @@ def criar_os():
         return redirect(url_for('login'))
 
     cursor = jb_solucoes_db.connection.cursor()
+    perfil = session.get('user_perfil')
     id_filial_colab = session.get('id_filial')
 
     if request.method == "POST":
@@ -591,7 +593,7 @@ def criar_os():
                 cursor.execute("""
                     INSERT INTO pessoas (nome, tipo, endereco, email, telefone, id_filial) 
                     VALUES (%s, 'pf', 'Não informado', 'nao@informado.com', %s, %s)
-                """, (cliente, telefone, id_filial_colab))
+                """, (cliente, telefone, id_filial_colab or 1))
                 id_cliente = cursor.lastrowid
                 
             descricao_completa = f"Equipamento: {equipamento} (Série: {num_serie})\nDefeito Relatado: {defeito}"
@@ -606,34 +608,28 @@ def criar_os():
                 INSERT INTO manutencoes (diagnostico, garantia, foto_equipamento, id_servico) 
                 VALUES ('Aguardando avaliação técnica', 0, %s, %s)
             """, (caminho_foto_banco, id_servico))
+            id_manutencao = cursor.lastrowid
             
             # --- INTEGRAÇÃO COM AS PEÇAS DE ESTOQUE ---
-            # 1. Recupera as peças e quantidades enviadas pelo HTML via Datalist
             pecas_ids = request.form.getlist('pecas_id[]')
             pecas_qtds = request.form.getlist('pecas_qtd[]')
             valor_total = request.form.get('valor_servico', '0.00')
 
-            id_manutencao = cursor.lastrowid
-
-            # 2. Se houver peças adicionadas, processa cada uma
             if pecas_ids and pecas_qtds:
                 for idx, id_estoque_peca in enumerate(pecas_ids):
                     qtd_usada = int(pecas_qtds[idx])
                     
-                    # A) Regista o uso da peça nesta Manutenção
                     cursor.execute("""
                         INSERT INTO manutencao_pecas (quantidade, id_manutencao, id_estoque_peca)
                         VALUES (%s, %s, %s)
                     """, (qtd_usada, id_manutencao, id_estoque_peca))
                     
-                    # B) Dá baixa física da quantidade no Estoque
                     cursor.execute("""
                         UPDATE estoque_pecas 
                         SET quantidade_atual = quantidade_atual - %s 
                         WHERE id = %s
                     """, (qtd_usada, id_estoque_peca))
                     
-            # 3. Atualiza o valor total da OS na tabela de serviços
             cursor.execute("""
                 UPDATE servicos 
                 SET valor_servico = %s 
@@ -650,19 +646,23 @@ def criar_os():
             print(erro_msg)
             flash(erro_msg, "danger")
             return redirect(url_for('criar_os'))
-            
-    cursor.execute("SELECT id, nome, telefone, codigo FROM pessoas ORDER BY nome ASC")
+
+    # Separa clientes por unidade conforme o login
+    if perfil in ['admin', 'administrador'] or id_filial_colab is None:
+        cursor.execute("SELECT id, nome, telefone, codigo FROM pessoas ORDER BY nome ASC")
+    else:
+        cursor.execute("SELECT id, nome, telefone, codigo FROM pessoas WHERE id_filial = %s ORDER BY nome ASC", (id_filial_colab,))
     clientes = cursor.fetchall()
     
     # Busca o estoque de peças da filial logada
-    id_filial = session.get('id_filial', 1)
+    id_filial_estoque = id_filial_colab or 1
     cursor.execute("""
         SELECT ep.id, p.nome, p.preco_venda 
         FROM estoque_pecas ep
         JOIN pecas p ON ep.id_peca = p.id
         WHERE ep.id_filial = %s
         ORDER BY p.nome ASC
-    """, (id_filial,))
+    """, (id_filial_estoque,))
     pecas_estoque = cursor.fetchall()
     
     cursor.close()
@@ -704,6 +704,7 @@ def imprimir_etiqueta(numero_os):
     except Exception as e:
         print("Erro ao gerar etiqueta:", e)
         return "Erro interno ao gerar etiqueta", 500
+
 
 # === 14. ATUALIZAR ORÇAMENTO ===
 @app.route('/colaborador/orcamento/<int:id_servico>', methods=['POST'])
@@ -1167,11 +1168,14 @@ def gerenciar_clientes():
         return redirect(url_for('login'))
         
     cursor = jb_solucoes_db.connection.cursor()
+    perfil = session.get('user_perfil')
+    id_filial = session.get('id_filial')
     
     if request.method == "POST":
         nome = request.form.get("nome")
         telefone = request.form.get("telefone")
-        codigo = somente_numeros(request.form.get("codigo")) 
+        codigo = somente_numeros(request.form.get("codigo"))
+        filial_cadastro = request.form.get("id_filial") or id_filial or 1
         
         try:
             cursor.execute("SELECT id FROM pessoas WHERE codigo = %s", (codigo,))
@@ -1179,9 +1183,9 @@ def gerenciar_clientes():
                 flash("Um cliente com este CPF/CNPJ já existe no sistema.", "warning")
             else:
                 cursor.execute("""
-                    INSERT INTO pessoas (nome, tipo, endereco, email, telefone, codigo) 
-                    VALUES (%s, 'pf', 'Não informado', 'nao@informado.com', %s, %s)
-                """, (nome, telefone, codigo))
+                    INSERT INTO pessoas (nome, tipo, endereco, email, telefone, codigo, id_filial) 
+                    VALUES (%s, 'pf', 'Não informado', 'nao@informado.com', %s, %s, %s)
+                """, (nome, telefone, codigo, filial_cadastro))
                 jb_solucoes_db.connection.commit()
                 flash("Cliente pré-cadastrado com sucesso!", "success")
         except Exception as e:
@@ -1189,18 +1193,35 @@ def gerenciar_clientes():
             flash("Erro ao cadastrar cliente.", "danger")
             
         return redirect(url_for('gerenciar_clientes'))
+    
+    # Admin vê todos os clientes; colaborador vê apenas os da sua unidade
+    if perfil in ['admin', 'administrador'] or id_filial is None:
+        cursor.execute("""
+            SELECT p.id, p.nome, p.codigo, p.telefone, p.email,
+                   (SELECT COUNT(*) FROM servicos WHERE id_pessoa_solicitante = p.id) as total_os,
+                   (SELECT COUNT(*) FROM usuarios WHERE id_pessoa = p.id) as tem_conta,
+                   COALESCE(f.nome, 'Sem unidade') as nome_filial
+            FROM pessoas p
+            LEFT JOIN filiais f ON p.id_filial = f.id
+            ORDER BY p.nome ASC
+        """)
+    else:
+        cursor.execute("""
+            SELECT p.id, p.nome, p.codigo, p.telefone, p.email,
+                   (SELECT COUNT(*) FROM servicos WHERE id_pessoa_solicitante = p.id) as total_os,
+                   (SELECT COUNT(*) FROM usuarios WHERE id_pessoa = p.id) as tem_conta,
+                   COALESCE(f.nome, 'Sem unidade') as nome_filial
+            FROM pessoas p
+            LEFT JOIN filiais f ON p.id_filial = f.id
+            WHERE p.id_filial = %s
+            ORDER BY p.nome ASC
+        """, (id_filial,))
         
-    cursor.execute("""
-        SELECT p.id, p.nome, p.codigo, p.telefone, p.email,
-               (SELECT COUNT(*) FROM servicos WHERE id_pessoa_solicitante = p.id) as total_os,
-               (SELECT COUNT(*) FROM usuarios WHERE id_pessoa = p.id) as tem_conta
-        FROM pessoas p
-        ORDER BY p.nome ASC
-    """)
     clientes = cursor.fetchall()
     cursor.close()
+    filiais = AdminModel.get_filiais()
     
-    return render_template('clientes.html', clientes=clientes)
+    return render_template('clientes.html', clientes=clientes, filiais=filiais)
 
 
 # === 26. EXCLUSÃO DE CONTA E ANONIMIZAÇÃO (LGPD) ===
@@ -1249,6 +1270,7 @@ def gerenciar_locacoes():
         flash("Acesso restrito à equipa interna.", "danger")
         return redirect(url_for('login'))
 
+    perfil = session.get('user_perfil')
     id_filial = session.get('id_filial')
     cursor = jb_solucoes_db.connection.cursor()
 
@@ -1285,7 +1307,11 @@ def gerenciar_locacoes():
         
         return redirect(url_for('gerenciar_locacoes'))
 
-    cursor.execute("SELECT id, nome, codigo FROM pessoas ORDER BY nome ASC")
+    # Separa clientes por unidade conforme o login
+    if perfil in ['admin', 'administrador'] or id_filial is None:
+        cursor.execute("SELECT id, nome, codigo FROM pessoas ORDER BY nome ASC")
+    else:
+        cursor.execute("SELECT id, nome, codigo FROM pessoas WHERE id_filial = %s ORDER BY nome ASC", (id_filial,))
     clientes = cursor.fetchall()
     
     cursor.execute("SELECT id, marca, modelo FROM ferramentas WHERE operacao IN ('Alugar', 'Ambos')")
@@ -1327,7 +1353,8 @@ def excluir_ferramenta(id):
         
     return redirect(url_for('gerenciar_ferramentas'))
 
-# === EXCLUIR ORDEM DE SERVIÇO ===
+
+# === 29. EXCLUIR ORDEM DE SERVIÇO ===
 @app.route('/colaborador/orcamentos/excluir/<int:id_servico>', methods=['POST'])
 def excluir_os(id_servico):
     if not session.get('logged_in') or session.get('user_perfil') not in ['admin', 'administrador', 'colaborador']:
@@ -1336,10 +1363,16 @@ def excluir_os(id_servico):
     try:
         cursor = jb_solucoes_db.connection.cursor()
         
-        # 1º Apaga os dados da manutenção atrelados a esta OS
+        # 1º Apaga peças vinculadas à manutenção desta OS (evita erro de chave estrangeira)
+        cursor.execute("""
+            DELETE FROM manutencao_pecas 
+            WHERE id_manutencao IN (SELECT id FROM manutencoes WHERE id_servico = %s)
+        """, (id_servico,))
+        
+        # 2º Apaga os dados da manutenção atrelados a esta OS
         cursor.execute("DELETE FROM manutencoes WHERE id_servico = %s", (id_servico,))
         
-        # 2º Apaga a Ordem de Serviço principal
+        # 3º Apaga a Ordem de Serviço principal
         cursor.execute("DELETE FROM servicos WHERE id = %s", (id_servico,))
         
         jb_solucoes_db.connection.commit()
@@ -1350,7 +1383,6 @@ def excluir_os(id_servico):
         print("Erro ao excluir OS:", e)
         flash("Erro ao excluir a Ordem de Serviço.", "danger")
         
-    # Retorna para a página atual (orcamentos)
     return redirect(request.referrer or url_for('orcamentos_page'))
 
 
@@ -1370,7 +1402,7 @@ def adicionar_peca():
     quantidade = request.form.get('quantidade', 0)
     
     # Define a filial atual (1 = MATRIZ, de acordo com o seu banco)
-    id_filial = session.get('id_filial', 1) 
+    id_filial = session.get('id_filial') or 1
     
     try:
         cursor = jb_solucoes_db.connection.cursor()
@@ -1381,7 +1413,7 @@ def adicionar_peca():
             VALUES (%s, %s, %s, %s, %s)
         """, (codigo_barras, nome, fabricante, custo, preco_venda))
         
-        id_peca = cursor.lastrowid # Pega o ID da peça recém criada
+        id_peca = cursor.lastrowid
         
         # 2. Insere a quantidade no estoque atrelada à matriz/filial
         cursor.execute("""
@@ -1397,8 +1429,8 @@ def adicionar_peca():
         print("Erro ao cadastrar peça:", e)
         flash("Erro: Verifique se o Código de Barras já está cadastrado.", "danger")
         
-    # Retorna dinamicamente para a tela em que o utilizador estava (Painel Admin)
     return redirect(request.referrer or url_for('colaborador_dashboard'))
+
 
 if __name__ == "__main__":
     app.run(debug=True)

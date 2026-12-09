@@ -2,8 +2,8 @@
 <html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Gestão de Clientes - JB Ferramentas</title>
-    <!-- Link para o novo CSS -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/clientes.css') }}">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
@@ -29,14 +29,36 @@
             </button>
         </div>
 
+        <!-- Barra de Pesquisa e Filtro por Unidade -->
+        <div class="row g-3 mb-4 align-items-center">
+            <div class="col-md-7">
+                <div class="input-group shadow-sm border rounded-3">
+                    <span class="input-group-text bg-white border-end-0"><i class="fas fa-search text-muted"></i></span>
+                    <input type="text" id="buscaCliente" class="form-control border-start-0 ps-0 shadow-none" placeholder="Buscar por nome, CPF/CNPJ ou telefone..." onkeyup="filtrarClientes()">
+                </div>
+            </div>
+            {% if session.get('user_perfil') in ['admin', 'administrador'] and filiais %}
+            <div class="col-md-5">
+                <select id="filtroUnidade" class="form-select shadow-sm" onchange="filtrarClientes()">
+                    <option value="Todas">Todas as Unidades</option>
+                    {% for filial in filiais %}
+                        <option value="{{ filial[2] }}">{{ filial[2] }}</option>
+                    {% endfor %}
+                    <option value="Sem unidade">Sem unidade</option>
+                </select>
+            </div>
+            {% endif %}
+        </div>
+
         <!-- Tabela de Clientes -->
         <div class="jb-table-wrapper">
-            <table class="table jb-table table-hover">
+            <table class="table jb-table table-hover" id="tabelaClientes">
                 <thead>
                     <tr>
                         <th>NOME DO CLIENTE</th>
                         <th>CPF / CNPJ</th>
                         <th>TELEFONE</th>
+                        <th>UNIDADE</th>
                         <th class="text-center">SERVIÇOS (OS)</th>
                         <th>STATUS DA CONTA</th>
                     </tr>
@@ -44,13 +66,16 @@
                 <tbody>
                     {% if clientes %}
                         {% for cliente in clientes %}
-                        <tr>
+                        <tr data-unidade="{{ cliente[7] }}">
                             <td class="fw-bold text-dark">{{ cliente[1] }}</td>
                             <td class="text-muted">{{ cliente[2] or 'Não registado' }}</td>
                             <td class="text-muted">{{ cliente[3] }}</td>
+                            <td class="unidade-col">
+                                <span class="badge bg-dark px-3 py-2 rounded-pill">
+                                    <i class="fas fa-store me-1 text-danger"></i> {{ cliente[7] }}
+                                </span>
+                            </td>
                             <td class="text-center fw-bold text-danger">{{ cliente[5] }}</td>
-                            
-                            <!-- Identificador visual do tipo de conta -->
                             <td>
                                 {% if cliente[6] > 0 %}
                                     <span class="badge bg-success px-3 py-2 rounded-pill"><i class="fas fa-check-circle me-1"></i> App Ativo</span>
@@ -62,7 +87,7 @@
                         {% endfor %}
                     {% else %}
                         <tr>
-                            <td colspan="5" class="text-center py-5 text-muted">
+                            <td colspan="6" class="text-center py-5 text-muted">
                                 <i class="fas fa-user-slash fa-2x mb-3 text-secondary d-block"></i>
                                 Nenhum cliente registado na base de dados.
                             </td>
@@ -78,7 +103,7 @@
                 <div class="modal-content border-0 shadow-lg">
                     <div class="modal-header jb-dark-header">
                         <h5 class="modal-title fw-bold"><i class="fas fa-user-plus me-2"></i> Pré-Cadastro Rápido</h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
                     <form action="{{ url_for('gerenciar_clientes') }}" method="POST">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
@@ -97,6 +122,17 @@
                                 <label class="form-label fw-bold text-secondary">Telefone / WhatsApp</label>
                                 <input type="text" class="form-control form-control-lg" name="telefone" required>
                             </div>
+
+                            {% if session.get('user_perfil') in ['admin', 'administrador'] and filiais %}
+                            <div class="mb-3">
+                                <label class="form-label fw-bold text-secondary">Unidade / Filial</label>
+                                <select class="form-select form-select-lg" name="id_filial" required>
+                                    {% for filial in filiais %}
+                                        <option value="{{ filial[0] }}">{{ filial[2] }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            {% endif %}
                         </div>
                         <div class="modal-footer bg-white border-top-0">
                             <button type="button" class="btn btn-outline-secondary fw-bold" data-bs-dismiss="modal">Cancelar</button>
@@ -108,22 +144,82 @@
         </div>
 
     </main>
+
+    <!-- Mensagens Flash em HTML oculto (evita erros de sintaxe JS no VS Code) -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            <div id="flash-messages" data-url-os="{{ url_for('criar_os') }}" style="display: none;">
+                {% for category, message in messages %}
+                    <span data-category="{{ category }}" data-message="{{ message }}"></span>
+                {% endfor %}
+            </div>
+        {% endif %}
+    {% endwith %}
     
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-    {% with messages = get_flashed_messages(with_categories=true) %}
-        {% if messages %}
-            {% for category, message in messages %}
-            <script>
-                Swal.fire({
-                    icon: '{{ "success" if category == "success" else "error" if category == "danger" else "warning" }}',
-                    title: 'Aviso',
-                    text: '{{ message }}',
-                    confirmButtonColor: '#ff2b2b'
-                });
-            </script>
-            {% endfor %}
-        {% endif %}
-    {% endwith %}
+    
+    <script>
+        function filtrarClientes() {
+            const texto = document.getElementById("buscaCliente").value.toUpperCase();
+            const selectUnidade = document.getElementById("filtroUnidade");
+            const unidadeSelecionada = selectUnidade ? selectUnidade.value.toUpperCase() : "TODAS";
+            
+            const trs = document.getElementById("tabelaClientes").getElementsByTagName("tr");
+
+            for (let i = 1; i < trs.length; i++) {
+                const tds = trs[i].getElementsByTagName("td");
+                if (tds.length < 4) continue;
+
+                const nome = (tds[0].textContent || "").toUpperCase();
+                const cpf = (tds[1].textContent || "").toUpperCase();
+                const tel = (tds[2].textContent || "").toUpperCase();
+                const unidade = (trs[i].getAttribute("data-unidade") || "").trim().toUpperCase();
+
+                const bateTexto = nome.includes(texto) || cpf.includes(texto) || tel.includes(texto);
+                const bateUnidade = (unidadeSelecionada === "TODAS") || (unidade === unidadeSelecionada);
+
+                trs[i].style.display = (bateTexto && bateUnidade) ? "" : "none";
+            }
+        }
+
+        document.addEventListener("DOMContentLoaded", function() {
+            const container = document.getElementById("flash-messages");
+            if (!container) return;
+
+            const urlCriarOs = container.getAttribute("data-url-os");
+            const itens = container.querySelectorAll("span");
+
+            itens.forEach(item => {
+                const category = item.getAttribute("data-category");
+                const message = item.getAttribute("data-message");
+
+                if (category === "success") {
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'Cliente Cadastrado!',
+                        text: message,
+                        showCancelButton: true,
+                        confirmButtonColor: '#ff2b2b',
+                        cancelButtonColor: '#151a21',
+                        confirmButtonText: '<i class="fas fa-tools me-1"></i> Criar OS Agora',
+                        cancelButtonText: 'Continuar em Clientes',
+                        reverseButtons: true
+                    }).then((result) => {
+                        if (result.isConfirmed && urlCriarOs) {
+                            window.location.href = urlCriarOs;
+                        }
+                    });
+                } else {
+                    Swal.fire({
+                        icon: category === "danger" ? "error" : "warning",
+                        title: 'Aviso',
+                        text: message,
+                        confirmButtonColor: '#151a21'
+                    });
+                }
+            });
+        });
+    </script>
 </body>
 </html>
