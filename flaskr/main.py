@@ -34,8 +34,12 @@ if not chave_secreta or chave_secreta.startswith('troque'):
 app.config['SECRET_KEY'] = chave_secreta
 
 # Blindagem de Cookies e Sessão (Segurança)
+
+IS_PROD = os.getenv('FLASK_ENV', 'development').lower() == 'production'
+
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+app.config['SESSION_COOKIE_SECURE'] = IS_PROD
 
 # Limite de Tamanho e Segurança de Uploads
 app.config['MAX_CONTENT_LENGTH'] = 5 * 1024 * 1024
@@ -1447,4 +1451,4 @@ def alterar_filial_pessoa(id_pessoa):
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=not IS_PROD)
