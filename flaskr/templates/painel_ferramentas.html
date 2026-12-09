@@ -327,11 +327,21 @@
                                     <input type="password" class="form-control form-control-sm" name="senha" placeholder="Senha Provisória" required>
                                 </div>
                                 
-                                <div class="mb-4">
+                                <div class="mb-3">
                                     <label class="form-label fw-bold text-secondary small">Nível de Acesso</label>
                                     <select class="form-select form-select-sm" name="nivel" required>
                                         <option value="colaborador" selected>Colaborador (Equipa Técnica)</option>
                                         <option value="admin">Administrador (Acesso Total)</option>
+                                    </select>
+                                </div>
+
+                                <div class="mb-4">
+                                    <label class="form-label fw-bold text-secondary small">Unidade / Filial</label>
+                                    <select class="form-select form-select-sm" name="id_filial">
+                                        <option value="">Todas / Geral</option>
+                                        {% for filial in filiais %}
+                                            <option value="{{ filial[0] }}">{{ filial[2] }}</option>
+                                        {% endfor %}
                                     </select>
                                 </div>
 
@@ -361,11 +371,21 @@
                                     </select>
                                 </div>
                                 
-                                <div class="mb-4">
+                                <div class="mb-3">
                                     <label class="form-label fw-bold text-secondary small">Nível de Acesso</label>
                                     <select class="form-select form-select-sm" name="nivel" required>
                                         <option value="colaborador" selected>Colaborador (Equipa Técnica)</option>
                                         <option value="admin">Administrador (Acesso Total)</option>
+                                    </select>
+                                </div>
+
+                                <div class="mb-4">
+                                    <label class="form-label fw-bold text-secondary small">Unidade / Filial</label>
+                                    <select class="form-select form-select-sm" name="id_filial">
+                                        <option value="">Todas / Geral</option>
+                                        {% for filial in filiais %}
+                                            <option value="{{ filial[0] }}">{{ filial[2] }}</option>
+                                        {% endfor %}
                                     </select>
                                 </div>
 
@@ -384,12 +404,13 @@
             <!-- Tabela: Membros da Equipa Ativos -->
             <div class="col-lg-8">
                 <div class="jb-table-wrapper h-100" style="margin-top: 0;">
-                    <table class="table jb-table table-hover h-100 mb-0">
+                    <table class="table jb-table table-hover h-100 mb-0 align-middle">
                         <thead>
                             <tr>
                                 <th>COLABORADOR</th>
                                 <th>LOGIN</th>
                                 <th>CONTATO</th>
+                                <th>UNIDADE</th>
                                 <th class="text-center">PERMISSÃO</th>
                             </tr>
                         </thead>
@@ -403,6 +424,23 @@
                                     </td>
                                     <td class="fw-bold text-secondary">{{ membro[0] }}</td>
                                     <td class="text-muted small">{{ membro[4] }}</td>
+                                    <td>
+                                        {% if session.get('user_perfil') in ['admin', 'administrador'] and filiais %}
+                                            <form action="{{ url_for('alterar_filial_pessoa', id_pessoa=membro[5]) }}" method="POST" class="m-0">
+                                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                                <select name="id_filial" class="form-select form-select-sm shadow-none" style="min-width: 135px;" onchange="this.form.submit()">
+                                                    <option value="" {% if not membro[6] %}selected{% endif %}>Todas / Geral</option>
+                                                    {% for filial in filiais %}
+                                                        <option value="{{ filial[0] }}" {% if membro[6] == filial[0] %}selected{% endif %}>
+                                                            {{ filial[2] }}
+                                                        </option>
+                                                    {% endfor %}
+                                                </select>
+                                            </form>
+                                        {% else %}
+                                            <span class="text-muted small">-</span>
+                                        {% endif %}
+                                    </td>
                                     <td class="text-center">
                                         {% if membro[3] == 'admin' or membro[3] == 'administrador' %}
                                             <span class="badge badge-admin px-3 py-2 rounded-pill"><i class="fas fa-crown me-1"></i> Admin</span>
@@ -414,7 +452,7 @@
                                 {% endfor %}
                             {% else %}
                                 <tr>
-                                    <td colspan="4" class="text-center py-5 text-muted">
+                                    <td colspan="5" class="text-center py-5 text-muted">
                                         Nenhuma conta de equipa registada.
                                     </td>
                                 </tr>
@@ -486,25 +524,36 @@
 
     </main>
 
+    <!-- Mensagens Flash em HTML oculto (evita erros de sintaxe JS no VS Code) -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            <div id="flash-messages" style="display: none;">
+                {% for category, message in messages %}
+                    <span data-category="{{ category }}" data-message="{{ message }}"></span>
+                {% endfor %}
+            </div>
+        {% endif %}
+    {% endwith %}
+
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     
     <script>
         // Função para filtrar a tabela do Catálogo
         function filtrarCatalogo() {
-            let input = document.getElementById("buscaCatalogo");
-            let filter = input.value.toUpperCase();
-            let table = document.getElementById("tabelaCatalogo");
-            let tr = table.getElementsByTagName("tr");
+            const input = document.getElementById("buscaCatalogo");
+            const filter = input.value.toUpperCase();
+            const table = document.getElementById("tabelaCatalogo");
+            const tr = table.getElementsByTagName("tr");
 
             for (let i = 1; i < tr.length; i++) {
                 let match = false;
-                let tds = tr[i].getElementsByTagName("td");
+                const tds = tr[i].getElementsByTagName("td");
                 
                 // Pesquisa apenas nas colunas Marca, Modelo e Descrição
                 for (let j = 1; j <= 3; j++) {
                     if (tds[j]) {
-                        let txtValue = tds[j].textContent || tds[j].innerText;
+                        const txtValue = tds[j].textContent || tds[j].innerText;
                         if (txtValue.toUpperCase().indexOf(filter) > -1) {
                             match = true;
                             break;
@@ -532,24 +581,24 @@
                 }
             });
         }
-    </script>
 
-    <!-- Alertas SweetAlert2 do Backend -->
-    {% with messages = get_flashed_messages(with_categories=true) %}
-        {% if messages %}
-            {% for category, message in messages %}
-            <script>
-                document.addEventListener("DOMContentLoaded", function() {
-                    Swal.fire({
-                        icon: '{{ "success" if category == "success" else "error" if category == "danger" else "warning" }}',
-                        title: 'Aviso do Sistema',
-                        text: '{{ message }}',
-                        confirmButtonColor: '#151a21'
-                    });
+        // Alertas SweetAlert2 do Backend
+        document.addEventListener("DOMContentLoaded", function() {
+            const container = document.getElementById("flash-messages");
+            if (!container) return;
+
+            container.querySelectorAll("span").forEach(item => {
+                const category = item.getAttribute("data-category");
+                const message = item.getAttribute("data-message");
+
+                Swal.fire({
+                    icon: category === "success" ? "success" : (category === "danger" ? "error" : "warning"),
+                    title: 'Aviso do Sistema',
+                    text: message,
+                    confirmButtonColor: '#151a21'
                 });
-            </script>
-            {% endfor %}
-        {% endif %}
-    {% endwith %}
+            });
+        });
+    </script>
 </body>
 </html>

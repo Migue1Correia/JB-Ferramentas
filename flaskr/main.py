@@ -34,11 +34,11 @@ if not chave_secreta or chave_secreta.startswith('troque'):
 app.config['SECRET_KEY'] = chave_secreta
 
 # Blindagem de Cookies e Sessão (Segurança)
-app.config['SESSION_COOKIE_HTTPONLY'] = True  # Impede que scripts maliciosos leiam os cookies (Proteção XSS)
-app.config['SESSION_COOKIE_SAMESITE'] = 'Lax' # Previne ataques de falsificação de solicitações (CSRF)
+app.config['SESSION_COOKIE_HTTPONLY'] = True
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 
 # Limite de Tamanho e Segurança de Uploads
-app.config['MAX_CONTENT_LENGTH'] = 5 * 1024 * 1024  # Limite máximo de 5MB por ficheiro
+app.config['MAX_CONTENT_LENGTH'] = 5 * 1024 * 1024
 ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'webp'}
 
 def arquivo_permitido(filename):
@@ -198,22 +198,16 @@ def detalhe_produto(id):
     ferramenta_selecionada = None
     try:
         cursor = jb_solucoes_db.connection.cursor()
-        # Fazemos um SELECT * direto para garantir que puxa TODAS as colunas (imagem, potencia, peso, etc)
         cursor.execute("SELECT * FROM ferramentas WHERE id = %s", (id,))
         colunas = [col[0] for col in cursor.description]
         row = cursor.fetchone()
         cursor.close()
 
         if row:
-            # Conforma a linha da base de dados num dicionário
             f_db = dict(zip(colunas, row))
-            
-            # Monta a estrutura base (preço e ID)
             ferramenta_selecionada = ToolModel.montar_item(
                 f_db["id"], f_db["marca"], f_db["modelo"], f_db.get("descricao")
             )
-            
-            # Força a injeção dos dados completos no item
             ferramenta_selecionada['imagem'] = f_db.get("imagem")
             ferramenta_selecionada['potencia'] = f_db.get("potencia") or "Consulte"
             ferramenta_selecionada['peso'] = f_db.get("peso") or "Consulte"
@@ -284,7 +278,7 @@ def login():
     return render_template('index.html')
 
 
-# === 5.1 RECUPERAÇÃO DE SENHA ===
+# === 6. RECUPERAÇÃO DE SENHA ===
 @app.route("/esqueci_senha", methods=["GET", "POST"])
 def esqueci_senha():
     if request.method == "POST":
@@ -321,7 +315,7 @@ def esqueci_senha():
     return render_template("esqueci_senha.html")
 
 
-# === 6. PERFIL ===
+# === 7. PERFIL ===
 @app.route('/perfil', methods=['GET', 'POST'])
 def perfil_page():
     if not session.get('logged_in'):
@@ -374,7 +368,7 @@ def perfil_page():
     return render_template('perfil.html', user_infos=user_infos, status=status, historico=historico_servicos)
 
 
-# === 7. CADASTRO ===
+# === 8. CADASTRO ===
 @app.route("/register", methods=['GET', 'POST'])
 def register():
     if request.method == "GET":
@@ -447,14 +441,14 @@ def register():
             return render_template('register.html')
 
 
-# === 8. LOGOUT ===
+# === 9. LOGOUT ===
 @app.route('/logout')
 def logout():
     session.clear()
     return redirect(url_for('main_page'))
 
 
-# === 9. MANUTENÇÃO (CLIENTE) ===
+# === 10. MANUTENÇÃO (CLIENTE) ===
 @app.route('/manutencao', methods=['GET', 'POST'])
 def manutencao_page():
     if not session.get('logged_in'):
@@ -475,7 +469,7 @@ def manutencao_page():
     return render_template('manutencao.html')
 
 
-# === 10. ALUGUEL ===
+# === 11. ALUGUEL ===
 @app.route('/alugar/<int:ferramenta_id>', methods=['POST'])
 def alugar_ferramenta(ferramenta_id):
     if not session.get('logged_in'):
@@ -502,7 +496,7 @@ def alugar_ferramenta(ferramenta_id):
     return redirect(url_for('perfil_page'))
 
 
-# === 11. COMPRA ===
+# === 12. COMPRA ===
 @app.route('/comprar/<int:ferramenta_id>', methods=['POST'])
 def comprar_ferramenta(ferramenta_id):
     if not session.get('logged_in'):
@@ -523,7 +517,7 @@ def comprar_ferramenta(ferramenta_id):
     return redirect(url_for('perfil_page'))
 
 
-# === 12. DASHBOARD / GERENCIADOR ===
+# === 13. DASHBOARD / GERENCIADOR ===
 @app.route('/colaborador/dashboard')
 def colaborador_dashboard():
     if not session.get('logged_in') or session.get('user_perfil') not in ['admin', 'administrador', 'colaborador', 'gerente']:
@@ -533,7 +527,7 @@ def colaborador_dashboard():
     return render_template('gerenciador.html')
 
 
-# === 12.1 PAINEL DE PEDIDOS / GRÁFICOS ===
+# === 14. PAINEL DE PEDIDOS / GRÁFICOS ===
 @app.route('/colaborador/painel')
 def painel_colaborador():
     if not session.get('logged_in') or session.get('user_perfil') not in ['admin', 'administrador', 'colaborador', 'gerente']:
@@ -544,7 +538,7 @@ def painel_colaborador():
     return render_template('pedidos.html', servicos=servicos_pendentes)
 
 
-# === 13. CRIAR ORDEM DE SERVIÇO ===
+# === 15. CRIAR ORDEM DE SERVIÇO ===
 @app.route("/colaborador/criar_os", methods=["GET", "POST"])
 def criar_os():
     if not session.get('logged_in') or session.get('user_perfil') not in ['admin', 'administrador', 'colaborador']:
@@ -610,7 +604,7 @@ def criar_os():
             """, (caminho_foto_banco, id_servico))
             id_manutencao = cursor.lastrowid
             
-            # --- INTEGRAÇÃO COM AS PEÇAS DE ESTOQUE ---
+            # Integração com as peças de estoque
             pecas_ids = request.form.getlist('pecas_id[]')
             pecas_qtds = request.form.getlist('pecas_qtd[]')
             valor_total = request.form.get('valor_servico', '0.00')
@@ -670,7 +664,7 @@ def criar_os():
     return render_template('criar_os.html', clientes=clientes, pecas_estoque=pecas_estoque)
 
 
-# === 13.1 IMPRESSÃO DE ETIQUETA TÉRMICA DA OS ===
+# === 16. IMPRESSÃO DE ETIQUETA TÉRMICA DA OS ===
 @app.route("/colaborador/etiqueta/<numero_os>")
 def imprimir_etiqueta(numero_os):
     if not session.get('logged_in') or session.get('user_perfil') not in ['admin', 'administrador', 'colaborador']:
@@ -706,7 +700,7 @@ def imprimir_etiqueta(numero_os):
         return "Erro interno ao gerar etiqueta", 500
 
 
-# === 14. ATUALIZAR ORÇAMENTO ===
+# === 17. ATUALIZAR ORÇAMENTO ===
 @app.route('/colaborador/orcamento/<int:id_servico>', methods=['POST'])
 def atualizar_orcamento(id_servico):
     if not session.get('logged_in') or session.get('user_perfil') not in ['admin', 'administrador', 'colaborador']:
@@ -740,7 +734,7 @@ def atualizar_orcamento(id_servico):
     return redirect(url_for('painel_colaborador'))
 
 
-# === 15. CLIENTE RESPONDE ORÇAMENTO ===
+# === 18. CLIENTE RESPONDE ORÇAMENTO ===
 @app.route('/cliente/orcamento/<int:id_servico>/<resposta>', methods=['POST'])
 def responder_orcamento(id_servico, resposta):
     if not session.get('logged_in'):
@@ -778,7 +772,7 @@ def responder_orcamento(id_servico, resposta):
     return redirect(url_for('main_page'))
 
 
-# === 16. GERENCIAR FERRAMENTAS E EQUIPA (ADMIN E COLABORADOR) ===
+# === 19. GERENCIAR FERRAMENTAS E EQUIPA (ADMIN E COLABORADOR) ===
 @app.route('/admin/ferramentas', methods=['GET', 'POST'])
 def gerenciar_ferramentas():
     perfil = session.get('user_perfil')
@@ -834,9 +828,9 @@ def gerenciar_ferramentas():
     try:
         cursor = jb_solucoes_db.connection.cursor()
         
-        # 1. Busca equipa ativa
+        # 1. Busca equipa ativa (inclui p.id e p.id_filial para alteração de unidade)
         cursor.execute("""
-            SELECT u.nome_usuario, p.nome, p.codigo, p.perfil, p.telefone
+            SELECT u.nome_usuario, p.nome, p.codigo, p.perfil, p.telefone, p.id, p.id_filial
             FROM usuarios u
             JOIN pessoas p ON u.id_pessoa = p.id
             WHERE p.perfil IN ('colaborador', 'admin', 'administrador')
@@ -864,7 +858,7 @@ def gerenciar_ferramentas():
     return render_template('painel_ferramentas.html', tipos=tipos, ferramentas=todas_ferramentas, filiais=filiais, equipe=equipe, clientes_promover=clientes_promover)
 
 
-# === 16.1 CADASTRAR OU PROMOVER CONTA DA EQUIPA (ADMIN) ===
+# === 20. CADASTRAR OU PROMOVER CONTA DA EQUIPA (ADMIN) ===
 @app.route('/admin/equipe', methods=['POST'])
 def cadastrar_equipe():
     if not session.get('logged_in') or session.get('user_perfil') not in ['admin', 'administrador']:
@@ -873,7 +867,8 @@ def cadastrar_equipe():
 
     tipo_acao = request.form.get('tipo_acao', 'novo')
     nivel = request.form.get('nivel')
-    id_filial = request.form.get('id_filial')
+    id_filial_raw = request.form.get('id_filial')
+    id_filial = int(id_filial_raw) if id_filial_raw else None
 
     try:
         cursor = jb_solucoes_db.connection.cursor()
@@ -882,8 +877,7 @@ def cadastrar_equipe():
             id_pessoa = request.form.get('id_pessoa')
             id_perfil = 3 if nivel == 'admin' else 2
             
-            # Atualiza perfil na tabela pessoas e usuarios simultaneamente
-            cursor.execute("UPDATE pessoas SET perfil = %s WHERE id = %s", (nivel, id_pessoa))
+            cursor.execute("UPDATE pessoas SET perfil = %s, id_filial = %s WHERE id = %s", (nivel, id_filial, id_pessoa))
             cursor.execute("UPDATE usuarios SET id_perfil = %s WHERE id_pessoa = %s", (id_perfil, id_pessoa))
             
             jb_solucoes_db.connection.commit()
@@ -933,7 +927,7 @@ def cadastrar_equipe():
     return redirect(url_for('gerenciar_ferramentas'))
 
 
-# === 16.2 CADASTRAR TIPO DE FERRAMENTA (VIA PAINEL) ===
+# === 21. CADASTRAR TIPO DE FERRAMENTA (VIA PAINEL) ===
 @app.route('/admin/tipos/rapido', methods=['POST'])
 def admin_tipos_rapido():
     if not session.get('logged_in') or session.get('user_perfil') not in ['admin', 'administrador']:
@@ -954,7 +948,7 @@ def admin_tipos_rapido():
     return redirect(url_for('gerenciar_ferramentas'))
 
 
-# === 16.3 CADASTRAR FILIAL (VIA PAINEL) ===
+# === 22. CADASTRAR FILIAL (VIA PAINEL) ===
 @app.route('/admin/filial/rapido', methods=['POST'])
 def admin_filial_rapido():
     if not session.get('logged_in') or session.get('user_perfil') not in ['admin', 'administrador']:
@@ -974,7 +968,7 @@ def admin_filial_rapido():
     return redirect(url_for('gerenciar_ferramentas'))
 
 
-# === 17. ADICIONAR PEÇAS ===
+# === 23. ADICIONAR PEÇAS AO ORÇAMENTO ===
 @app.route('/colaborador/orcamento/<int:id_servico>/peca', methods=['POST'])
 def adicionar_peca_orcamento(id_servico):
     if not session.get('logged_in') or session.get('user_perfil') not in ['admin', 'administrador', 'colaborador']:
@@ -991,7 +985,7 @@ def adicionar_peca_orcamento(id_servico):
     return redirect(url_for('painel_colaborador'))
 
 
-# === 18. CAIXA ===
+# === 24. CAIXA ===
 @app.route('/colaborador/financeiro')
 def relatorio_caixa():
     if not session.get('logged_in') or session.get('user_perfil') not in ['admin', 'administrador', 'colaborador', 'gerente']:
@@ -1002,7 +996,7 @@ def relatorio_caixa():
     return render_template('caixa.html', caixa=dados_caixa)
 
 
-# === 19. PERFIS ===
+# === 25. PERFIS ===
 @app.route('/admin/perfis', methods=['GET', 'POST'])
 def admin_perfis():
     if not session.get('logged_in') or session.get('user_perfil') not in ['admin', 'administrador']:
@@ -1020,7 +1014,7 @@ def admin_perfis():
     return render_template('admin_perfis.html', perfis=perfis)
 
 
-# === 20. FILIAIS ===
+# === 26. FILIAIS ===
 @app.route('/admin/filiais', methods=['GET', 'POST'])
 def admin_filiais():
     if not session.get('logged_in') or session.get('user_perfil') not in ['admin', 'administrador']:
@@ -1039,7 +1033,7 @@ def admin_filiais():
     return render_template('admin_filiais.html', filiais=filiais)
 
 
-# === 21. UNIDADES (COM QUANTIDADE EM LOTE) ===
+# === 27. UNIDADES (COM QUANTIDADE EM LOTE) ===
 @app.route('/admin/unidades', methods=['POST'])
 def admin_unidades():
     if not session.get('logged_in') or session.get('user_perfil') not in ['admin', 'administrador', 'colaborador']:
@@ -1074,7 +1068,7 @@ def admin_unidades():
     return redirect(url_for('gerenciar_ferramentas'))
 
 
-# === 22. PAINEL COM GRÁFICOS ===
+# === 28. PAINEL COM GRÁFICOS ===
 @app.route('/colaborador/graficos')
 def painel_graficos():
     if not session.get('logged_in') or not session.get('pode_ver_painel'):
@@ -1085,7 +1079,7 @@ def painel_graficos():
     return render_template('painel_graficos.html', dados=dados)
 
 
-# === 23. TELA DE ORÇAMENTOS E MANUTENÇÕES ===
+# === 29. TELA DE ORÇAMENTOS E MANUTENÇÕES ===
 @app.route("/colaborador/orcamentos")
 def orcamentos_page():
     if not session.get('logged_in') or session.get('user_perfil') not in ['admin', 'administrador', 'colaborador']:
@@ -1114,7 +1108,7 @@ def orcamentos_page():
     return render_template('orcamentos.html', orcamentos=orcamentos_pendentes)
 
 
-# === 23.1 MUDAR STATUS DA OS VIA DROPDOWN ===
+# === 30. MUDAR STATUS DA OS VIA DROPDOWN ===
 @app.route('/colaborador/atualizar_status_os/<int:id_servico>', methods=['POST'])
 def atualizar_status_os(id_servico):
     if not session.get('logged_in') or session.get('user_perfil') not in ['admin', 'administrador', 'colaborador']:
@@ -1134,7 +1128,7 @@ def atualizar_status_os(id_servico):
     return redirect(url_for('orcamentos_page'))
 
 
-# === 24. TELA GERAL DE SERVIÇOS ===
+# === 31. TELA GERAL DE SERVIÇOS ===
 @app.route("/colaborador/servicos")
 def servicos_page():
     if not session.get('logged_in') or session.get('user_perfil') not in ['admin', 'administrador', 'colaborador']:
@@ -1161,7 +1155,7 @@ def servicos_page():
     return render_template('servicos.html', servicos=lista_servicos)
 
 
-# === 25. TELA DE CLIENTES (COLABORADOR) ===
+# === 32. TELA DE CLIENTES (COLABORADOR) ===
 @app.route("/colaborador/clientes", methods=["GET", "POST"])
 def gerenciar_clientes():
     if not session.get('logged_in') or session.get('user_perfil') not in ['admin', 'administrador', 'colaborador']:
@@ -1200,7 +1194,8 @@ def gerenciar_clientes():
             SELECT p.id, p.nome, p.codigo, p.telefone, p.email,
                    (SELECT COUNT(*) FROM servicos WHERE id_pessoa_solicitante = p.id) as total_os,
                    (SELECT COUNT(*) FROM usuarios WHERE id_pessoa = p.id) as tem_conta,
-                   COALESCE(f.nome, 'Sem unidade') as nome_filial
+                   COALESCE(f.nome, 'Sem unidade') as nome_filial,
+                   p.id_filial
             FROM pessoas p
             LEFT JOIN filiais f ON p.id_filial = f.id
             ORDER BY p.nome ASC
@@ -1210,7 +1205,8 @@ def gerenciar_clientes():
             SELECT p.id, p.nome, p.codigo, p.telefone, p.email,
                    (SELECT COUNT(*) FROM servicos WHERE id_pessoa_solicitante = p.id) as total_os,
                    (SELECT COUNT(*) FROM usuarios WHERE id_pessoa = p.id) as tem_conta,
-                   COALESCE(f.nome, 'Sem unidade') as nome_filial
+                   COALESCE(f.nome, 'Sem unidade') as nome_filial,
+                   p.id_filial
             FROM pessoas p
             LEFT JOIN filiais f ON p.id_filial = f.id
             WHERE p.id_filial = %s
@@ -1224,7 +1220,7 @@ def gerenciar_clientes():
     return render_template('clientes.html', clientes=clientes, filiais=filiais)
 
 
-# === 26. EXCLUSÃO DE CONTA E ANONIMIZAÇÃO (LGPD) ===
+# === 33. EXCLUSÃO DE CONTA E ANONIMIZAÇÃO (LGPD) ===
 @app.route('/perfil/excluir_conta', methods=['POST'])
 def excluir_conta_lgpd():
     if not session.get('logged_in'):
@@ -1263,7 +1259,7 @@ def excluir_conta_lgpd():
         return redirect(url_for('perfil_page'))
 
 
-# === 27. CONTROLE INTERNO DE LOCAÇÕES ===
+# === 34. CONTROLE INTERNO DE LOCAÇÕES ===
 @app.route("/colaborador/locacoes", methods=["GET", "POST"])
 def gerenciar_locacoes():
     if not session.get('logged_in') or session.get('user_perfil') not in ['admin', 'administrador', 'colaborador']:
@@ -1332,7 +1328,7 @@ def gerenciar_locacoes():
     return render_template('locacoes.html', clientes=clientes, ferramentas=ferramentas, locacoes=locacoes)
 
 
-# === 28. EXCLUIR FERRAMENTA DO CATÁLOGO ===
+# === 35. EXCLUIR FERRAMENTA DO CATÁLOGO ===
 @app.route('/admin/ferramenta/excluir/<int:id>', methods=['POST'])
 def excluir_ferramenta(id):
     if not session.get('logged_in') or session.get('user_perfil') not in ['admin', 'administrador', 'colaborador']:
@@ -1354,7 +1350,7 @@ def excluir_ferramenta(id):
     return redirect(url_for('gerenciar_ferramentas'))
 
 
-# === 29. EXCLUIR ORDEM DE SERVIÇO ===
+# === 36. EXCLUIR ORDEM DE SERVIÇO ===
 @app.route('/colaborador/orcamentos/excluir/<int:id_servico>', methods=['POST'])
 def excluir_os(id_servico):
     if not session.get('logged_in') or session.get('user_perfil') not in ['admin', 'administrador', 'colaborador']:
@@ -1363,7 +1359,7 @@ def excluir_os(id_servico):
     try:
         cursor = jb_solucoes_db.connection.cursor()
         
-        # 1º Apaga peças vinculadas à manutenção desta OS (evita erro de chave estrangeira)
+        # 1º Apaga peças vinculadas à manutenção desta OS
         cursor.execute("""
             DELETE FROM manutencao_pecas 
             WHERE id_manutencao IN (SELECT id FROM manutencoes WHERE id_servico = %s)
@@ -1386,9 +1382,7 @@ def excluir_os(id_servico):
     return redirect(request.referrer or url_for('orcamentos_page'))
 
 
-# ==========================================
-# CADASTRO DE PEÇAS NO PAINEL ADMIN
-# ==========================================
+# === 37. CADASTRO DE PEÇAS NO PAINEL ADMIN ===
 @app.route('/colaborador/pecas/adicionar', methods=['POST'])
 def adicionar_peca():
     if not session.get('logged_in') or session.get('user_perfil') not in ['admin', 'administrador', 'colaborador']:
@@ -1401,13 +1395,11 @@ def adicionar_peca():
     preco_venda = request.form.get('preco_venda').replace(',', '.')
     quantidade = request.form.get('quantidade', 0)
     
-    # Define a filial atual (1 = MATRIZ, de acordo com o seu banco)
     id_filial = session.get('id_filial') or 1
     
     try:
         cursor = jb_solucoes_db.connection.cursor()
         
-        # 1. Insere os dados base da peça
         cursor.execute("""
             INSERT INTO pecas (codigo_barras, nome, fabricante, custo, preco_venda) 
             VALUES (%s, %s, %s, %s, %s)
@@ -1415,7 +1407,6 @@ def adicionar_peca():
         
         id_peca = cursor.lastrowid
         
-        # 2. Insere a quantidade no estoque atrelada à matriz/filial
         cursor.execute("""
             INSERT INTO estoque_pecas (quantidade_atual, quantidade_minima, id_peca, id_filial)
             VALUES (%s, %s, %s, %s)
@@ -1430,6 +1421,29 @@ def adicionar_peca():
         flash("Erro: Verifique se o Código de Barras já está cadastrado.", "danger")
         
     return redirect(request.referrer or url_for('colaborador_dashboard'))
+
+
+# === 38. ALTERAR UNIDADE / FILIAL (CLIENTE OU COLABORADOR) ===
+@app.route('/admin/alterar_filial/<int:id_pessoa>', methods=['POST'])
+def alterar_filial_pessoa(id_pessoa):
+    if not session.get('logged_in') or session.get('user_perfil') not in ['admin', 'administrador']:
+        flash("Acesso negado. Apenas administradores podem alterar a unidade.", "danger")
+        return redirect(request.referrer or url_for('main_page'))
+
+    nova_filial = request.form.get('id_filial')
+    nova_filial = int(nova_filial) if nova_filial else None
+
+    try:
+        cursor = jb_solucoes_db.connection.cursor()
+        cursor.execute("UPDATE pessoas SET id_filial = %s WHERE id = %s", (nova_filial, id_pessoa))
+        jb_solucoes_db.connection.commit()
+        cursor.close()
+        flash("Unidade atualizada com sucesso!", "success")
+    except Exception as e:
+        print("Erro ao alterar unidade:", e)
+        flash("Erro ao atualizar a unidade.", "danger")
+
+    return redirect(request.referrer or url_for('gerenciar_clientes'))
 
 
 if __name__ == "__main__":

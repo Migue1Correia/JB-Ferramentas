@@ -71,9 +71,23 @@
                             <td class="text-muted">{{ cliente[2] or 'Não registado' }}</td>
                             <td class="text-muted">{{ cliente[3] }}</td>
                             <td class="unidade-col">
-                                <span class="badge bg-dark px-3 py-2 rounded-pill">
-                                    <i class="fas fa-store me-1 text-danger"></i> {{ cliente[7] }}
-                                </span>
+                                {% if session.get('user_perfil') in ['admin', 'administrador'] and filiais %}
+                                    <form action="{{ url_for('alterar_filial_pessoa', id_pessoa=cliente[0]) }}" method="POST" class="m-0">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <select name="id_filial" class="form-select form-select-sm shadow-none" style="min-width: 145px;" onchange="this.form.submit()">
+                                            <option value="" {% if not cliente[8] %}selected{% endif %}>Sem unidade</option>
+                                            {% for filial in filiais %}
+                                                <option value="{{ filial[0] }}" {% if cliente[8] == filial[0] %}selected{% endif %}>
+                                                    {{ filial[2] }}
+                                                </option>
+                                            {% endfor %}
+                                        </select>
+                                    </form>
+                                {% else %}
+                                    <span class="badge bg-dark px-3 py-2 rounded-pill">
+                                        <i class="fas fa-store me-1 text-danger"></i> {{ cliente[7] }}
+                                    </span>
+                                {% endif %}
                             </td>
                             <td class="text-center fw-bold text-danger">{{ cliente[5] }}</td>
                             <td>
@@ -194,7 +208,7 @@
                 const category = item.getAttribute("data-category");
                 const message = item.getAttribute("data-message");
 
-                if (category === "success") {
+                if (category === "success" && message.toLowerCase().includes("cadastrado")) {
                     Swal.fire({
                         icon: 'success',
                         title: 'Cliente Cadastrado!',
@@ -212,8 +226,8 @@
                     });
                 } else {
                     Swal.fire({
-                        icon: category === "danger" ? "error" : "warning",
-                        title: 'Aviso',
+                        icon: category === "success" ? "success" : (category === "danger" ? "error" : "warning"),
+                        title: category === "success" ? "Sucesso!" : "Aviso",
                         text: message,
                         confirmButtonColor: '#151a21'
                     });
